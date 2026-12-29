@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline Studio Pro — Satelit Preload & Export MP4</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #131b2e;
+      --border: #23304d;
+      --accent: #ec4899;
+      --accent2: #06b6d4;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 24px;
+      padding: 20px;
+    }
+    .sidebar {
+      width: 100%;
+      max-width: 390px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      display: grid; place-items: center; font-size: 1.2rem;
+    }
+    .brand h1 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { font-size: 0.76rem; color: var(--muted); }
+    .section {
+      background: rgba(11,15,25,0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .section-title {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent2); font-weight: 700;
+    }
+    .upload-box {
+      border: 2px dashed #334155;
+      border-radius: 12px;
+      padding: 13px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .upload-box:hover { border-color: var(--accent); color: var(--text); background: rgba(236,72,153,0.06); }
+    input[type="file"] { display: none; }
+    label { font-size: 0.78rem; color: var(--muted); display: block; margin-bottom: 4px; }
+    input[type="date"], input[type="text"], select {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.84rem;
+      outline: none;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .check-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.8rem; color: #e2e8f0; cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .music-list { display: flex; flex-direction: column; gap: 6px; max-height: 125px; overflow-y: auto; }
+    .music-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 10px; border: 1px solid #26324d;
+      background: #0f172a; cursor: pointer; font-size: 0.79rem;
+    }
+    .music-item.active { border-color: var(--accent); background: rgba(236,72,153,0.14); }
+    .music-tag { font-size: 0.67rem; color: var(--accent2); }
+    .btn {
+      width: 100%; padding: 11px 14px; border-radius: 12px; border: none;
+      font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: 0.15s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), #8b5cf6); color: #fff; }
+    .btn-export { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #fff; }
+    .btn-secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .status { font-size: 0.78rem; color: #38bdf8; text-align: center; min-height: 18px; line-height: 1.35; }
+
+    /* 9:16 Stage */
+    .stage-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage {
+      width: 360px;
+      height: 640px;
+      border-radius: 26px;
+      overflow: hidden;
+      position: relative;
+      background: #0f172a;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.65);
+      border: 3px solid #334155;
+      transform: translateZ(0);
+      -webkit-transform: translateZ(0);
+      contain: layout paint;
+    }
+    #map {
+      width: 100%; height: 100%; z-index: 1;
+      background: #0f172a;
+      transform: translateZ(0);
+      will-change: transform;
+    }
+    .leaflet-tile-container img {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .overlay-top {
+      position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 10; pointer-events: none; text-align: center; width: 90%;
+    }
+    .pill-card {
+      display: inline-block;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #0f172a;
+      padding: 10px 22px;
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+      border: 1px solid rgba(255,255,255,0.7);
+    }
+    .pill-card.dark { background: rgba(15,23,42,0.86); color: #f8fafc; border-color: rgba(255,255,255,0.15); }
+    .pill-title { font-size: 1.05rem; font-weight: 800; }
+    .pill-sub { font-size: 0.78rem; font-weight: 600; opacity: 0.85; margin-top: 2px; }
+    .mode-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      margin-top: 6px;
+      background: rgba(236,72,153,0.94);
+      color: #fff;
+      font-size: 0.72rem; font-weight: 700;
+      padding: 4px 12px; border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+    }
+    .overlay-bottom {
+      position: absolute; bottom: 18px; left: 14px; right: 14px;
+      z-index: 10; pointer-events: none;
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 8px;
+    }
+    .stat-pill {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(10px);
+      color: #0f172a;
+      padding: 8px 14px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+      min-width: 112px;
+    }
+    .stat-pill.dark { background: rgba(15,23,42,0.86); color: #f8fafc; }
+    .stat-pill small { display: block; font-size: 0.6rem; text-transform: uppercase; opacity: 0.65; font-weight: 700; }
+    .stat-pill strong { font-size: 0.92rem; font-weight: 800; }
+    .progress-bar-wrap { position: absolute; bottom: 0; left: 0; right: 0; height: 5px; background: rgba(0,0,0,0.2); z-index: 11; }
+    .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #ec4899, #06b6d4); }
+    .music-badge { font-size: 0.72rem; color: var(--muted); background: rgba(19,27,46,0.9); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; }
+
+    .vehicle-marker {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: #0f172a;
+      border: 3px solid #ec4899;
+      box-shadow: 0 0 0 6px rgba(236,72,153,0.32), 0 8px 20px rgba(0,0,0,0.45);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.25rem;
+      will-change: transform;
+    }
+    .vehicle-marker.flying {
+      border-color: #06b6d4;
+      box-shadow: 0 0 0 8px rgba(6,182,212,0.35), 0 12px 26px rgba(6,182,212,0.55);
+      transform: scale(1.12);
+    }
+    @media (max-width: 820px) { .stage { width: 324px; height: 576px; } }
+  </style>
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">🎬</div>
+      <div>
+        <h1>Timeline Studio Pro</h1>
+        <p>Satelit Preload • Jalur Jalan • Export MP4</p>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">1. Data Perjalanan (JSON)</div>
+      <label class="upload-box" for="jsonInput">
+        <strong>Klik / Seret file Timeline.json</strong><br/>
+        <span style="font-size:0.74rem;">Otomatis membaca moda: 🚗 🏍️ ✈️ 🚢 🚲 🚶</span>
+      </label>
+      <input type="file" id="jsonInput" accept=".json,application/json" />
+      <div id="fileInfo" style="font-size:0.78rem; color:#38bdf8;"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">2. Peta, Jalur Jalan & Kamera</div>
+      <div class="row">
+        <div><label>Dari Tanggal</label><input type="date" id="startDate" /></div>
+        <div><label>Sampai Tanggal</label><input type="date" id="endDate" /></div>
+      </div>
+      <div><label>Judul di Video</label><input type="text" id="titleInput" value="My 2026 Journey" /></div>
+      <div class="row">
+        <div>
+          <label>Mode Peta</label>
+          <select id="themeSelect">
+            <option value="satellite" selected>Satelit (Google Hybrid)</option>
+            <option value="satellite_clean">Satelit Bersih (Google)</option>
+            <option value="esri_sat">Satelit (Esri Imagery)</option>
+            <option value="osm">Peta Jalan (OSM)</option>
+            <option value="light">Peta Terang (Esri)</option>
+            <option value="dark">Peta Gelap (Esri)</option>
+          </select>
+        </div>
+        <div>
+          <label>Mode Kamera</label>
+          <select id="cameraMode">
+            <option value="cinematic" selected>Smooth Auto-Zoom</option>
+            <option value="closeup">Fokus Dekat</option>
+            <option value="overview">Tampilan Penuh</option>
+          </select>
+        </div>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="useRoadRouting" checked />
+        <span>Ikuti jalur jalan asli (OSRM untuk darat)</span>
+      </label>
+      <div class="row">
+        <div>
+          <label>Kecepatan</label>
+          <select id="speedSelect">
+            <option value="0.6">Santai (Sinematik)</option>
+            <option value="1" selected>Normal (Reels)</option>
+            <option value="1.8">Cepat (TikTok)</option>
+          </select>
+        </div>
+        <div>
+          <label>Satuan Jarak</label>
+          <select id="unitSelect">
+            <option value="km">Kilometer (km)</option>
+            <option value="mi">Mil (mi)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">3. Musik Latar</div>
+      <div class="music-list" id="musicList"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-secondary" id="previewAudioBtn" style="padding:7px; font-size:0.78rem;">♪ Preview</button>
+        <label class="btn btn-secondary" for="customAudioInput" style="padding:7px; font-size:0.78rem; margin:0; cursor:pointer;">+ Musik Sendiri</label>
+        <input type="file" id="customAudioInput" accept="audio/*" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">4. Putar & Export Video</div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="playBtn">▶ Putar Animasi</button>
+        <button class="btn btn-secondary" id="resetBtn">↺ Ulangi</button>
+      </div>
+      <button class="btn btn-export" id="exportBtn">🎬 Rekam & Export (.mp4)</button>
+      <div class="status" id="statusText">Klik Putar untuk demo atau upload Timeline.json.</div>
+    </div>
+  </aside>
+
+  <main class="stage-wrap">
+    <div class="stage" id="captureStage">
+      <div class="overlay-top">
+        <div class="pill-card dark" id="pillCard">
+          <div class="pill-title" id="overlayTitle">My 2026 Journey</div>
+          <div class="pill-sub" id="overlaySub">Siap diputar • 0 km</div>
+        </div>
+        <div><span class="mode-chip" id="modeChip">📍 Titik Awal</span></div>
+      </div>
+      <div id="map"></div>
+      <div class="overlay-bottom">
+        <div class="stat-pill dark" id="statRegionBox">
+          <small>Lokasi</small>
+          <strong id="overlayRegion">Siap</strong>
+        </div>
+        <div class="stat-pill dark" id="statDistBox" style="text-align:right;">
+          <small>Total Jarak</small>
+          <strong id="overlayDist">0 km</strong>
+        </div>
+      </div>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    </div>
+    <div class="music-badge" id="activeMusicBadge">🎵 Musik: Tanpa Musik</div>
+  </main>
+
+  <audio id="bgAudio" crossorigin="anonymous" loop></audio>
+
+  <script>
+    const modeMap = {
+      "IN_PASSENGER_VEHICLE": { icon: "🚗", label: "Mobil", color: "#ec4899", road: true },
+      "IN_CAR": { icon: "🚗", label: "Mobil", color: "#ec4899", road: true },
+      "MOTORCYCLING": { icon: "🏍️", label: "Motor", color: "#f97316", road: true },
+      "FLYING": { icon: "✈️", label: "Pesawat", color: "#06b6d4", road: false },
+      "IN_FERRY": { icon: "🚢", label: "Kapal Laut", color: "#3b82f6", road: false },
+      "IN_BOAT": { icon: "🚢", label: "Kapal Laut", color: "#3b82f6", road: false },
+      "SAILING": { icon: "🚢", label: "Kapal Laut", color: "#3b82f6", road: false },
+      "CYCLING": { icon: "🚲", label: "Sepeda", color: "#10b981", road: true },
+      "WALKING": { icon: "🚶", label: "Jalan Kaki", color: "#eab308", road: true },
+      "RUNNING": { icon: "🏃", label: "Lari", color: "#eab308", road: true },
+      "IN_BUS": { icon: "🚌", label: "Bus", color: "#a855f7", road: true },
+      "IN_TRAIN": { icon: "🚆", label: "Kereta", color: "#6366f1", road: false },
+      "IN_SUBWAY": { icon: "🚇", label: "KRL/MRT", color: "#6366f1", road: false },
+      "VISIT": { icon: "📍", label: "Singgah", color: "#ec4899", road: false }
+    };
+
+    function getModeInfo(rawType, segKm) {
+      if (rawType && modeMap[rawType]) return modeMap[rawType];
+      if (segKm > 800) return modeMap["FLYING"];
+      if (segKm > 150) return modeMap["IN_FERRY"];
+      if (segKm > 3) return modeMap["IN_PASSENGER_VEHICLE"];
+      return modeMap["WALKING"];
+    }
+
+    const musicCatalog = [
+      { id: "none", title: "Tanpa Musik", mood: "Silent", url: "" },
+      { id: "sh1", title: "Golden Horizon Beat", mood: "Upbeat Travel", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" },
+      { id: "sh2", title: "Cinematic Journey Vibe", mood: "Estetik Reels", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" },
+      { id: "sh3", title: "Midnight Drive Groove", mood: "Chill Roadtrip", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3" }
+    ];
+    let selectedMusic = musicCatalog[0];
+    const bgAudio = document.getElementById("bgAudio");
+    const musicListEl = document.getElementById("musicList");
+
+    function renderMusicList() {
+      musicListEl.innerHTML = "";
+      musicCatalog.forEach(m => {
+        const div = document.createElement("div");
+        div.className = "music-item" + (selectedMusic.id === m.id ? " active" : "");
+        div.innerHTML = `<div><strong>${m.title}</strong><div class="music-tag">${m.mood}</div></div><span>${selectedMusic.id === m.id ? "✓" : "♪"}</span>`;
+        div.onclick = () => {
+          selectedMusic = m; bgAudio.pause();
+          if (m.url) bgAudio.src = m.url; else bgAudio.removeAttribute("src");
+          document.getElementById("activeMusicBadge").innerText = "🎵 Musik: " + m.title;
+          renderMusicList();
+        };
+        musicListEl.appendChild(div);
+      });
+    }
+    renderMusicList();
+    document.getElementById("previewAudioBtn").onclick = () => {
+      if (!selectedMusic.url) return setStatus("Pilih lagu terlebih dahulu.");
+      if (bgAudio.paused) bgAudio.play().catch(() => setStatus("Audio gagal dimuat."));
+      else bgAudio.pause();
+    };
+    document.getElementById("customAudioInput").onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const custom = { id: "c-" + Date.now(), title: f.name.replace(/\.[^/.]+$/, ""), mood: "File Lokal", url: URL.createObjectURL(f) };
+      musicCatalog.unshift(custom); selectedMusic = custom; bgAudio.src = custom.url;
+      document.getElementById("activeMusicBadge").innerText = "🎵 Musik: " + custom.title;
+      renderMusicList();
+    };
+
+    const tileConfigs = {
+      satellite: ["https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"],
+      satellite_clean: ["https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}"],
+      esri_sat: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+      ],
+      osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      light: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
+      dark: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"]
+    };
+
+    const map = L.map("map", {
+      zoomControl: false,
+      attributionControl: false,
+      zoomSnap: 0,
+      zoomDelta: 0.25,
+      fadeAnimation: false,
+      markerZoomAnimation: true
+    }).setView([-2.5, 118], 5);
+
+    let activeTileLayers = [];
+    function applyMapTheme(val) {
+      activeTileLayers.forEach(l => map.removeLayer(l));
+      activeTileLayers = (tileConfigs[val] || tileConfigs.satellite).map(url =>
+        L.tileLayer(url, {
+          maxZoom: 19,
+          minZoom: 2,
+          keepBuffer: 8,
+          updateWhenZooming: true,
+          updateWhenIdle: false,
+          updateInterval: 100,
+          detectRetina: false
+        }).addTo(map)
+      );
+      const isDark = val === "dark" || val === "satellite" || val === "satellite_clean" || val === "esri_sat";
+      document.getElementById("pillCard").classList.toggle("dark", isDark);
+      document.getElementById("statRegionBox").classList.toggle("dark", isDark);
+      document.getElementById("statDistBox").classList.toggle("dark", isDark);
+    }
+    applyMapTheme("satellite");
+    document.getElementById("themeSelect").onchange = (e) => applyMapTheme(e.target.value);
+
+    document.getElementById("titleInput").oninput = (e) => {
+      document.getElementById("overlayTitle").innerText = e.target.value || "My 2026 Journey";
+    };
+
+    function createVehicleIcon(emoji, isFlying = false) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="vehicle-marker ${isFlying ? "flying" : ""}">${emoji}</div>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19]
+      });
+    }
+
+    const fullRouteLine = L.polyline([], { color: "#cbd5e1", weight: 2, opacity: 0.4, dashArray: "5,6" }).addTo(map);
+    const activeGlowLine = L.polyline([], { color: "#ec4899", weight: 10, opacity: 0.25 }).addTo(map);
+    const activeTrailLine = L.polyline([], { color: "#ec4899", weight: 4.5, opacity: 0.98 }).addTo(map);
+    const movingMarker = L.marker([-2.5, 118], { icon: createVehicleIcon("📍") }).addTo(map);
+
+    let allPoints = [];
+    let filteredPoints = [];
+    let routeCache = new Map();
+
+    function parseGeo(str) {
+      if (!str || typeof str !== "string") return null;
+      const m = str.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      return m ? [parseFloat(m[1]), parseFloat(m[2])] : null;
+    }
+    function haversineKm(a, b) {
+      const R = 6371, dLat = (b[0]-a[0])*Math.PI/180, dLon = (b[1]-a[1])*Math.PI/180;
+      const x = Math.sin(dLat/2)**2 + Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+    }
+    function regionName(lat, lng) {
+      if (lat > 20 && lng > 35 && lng < 45) return "Arab Saudi";
+      if (lat < -5.8 && lat > -6.5 && lng > 106.5 && lng < 107.2) return "Jakarta";
+      if (lat < -7.0 && lat > -7.5 && lng > 112.4 && lng < 113.0) return "Surabaya";
+      if (lat < -4.8 && lat > -5.3 && lng > 119.2 && lng < 119.7) return "Makassar";
+      if (lat < -3.6 && lat > -4.9 && lng > 121.0 && lng < 122.2) return "Kolaka, Sultra";
+      if (lat < -2.3 && lat > -2.8 && lng > 120.5 && lng < 121.5) return "Luwu Timur";
+      if (lat < -2.8 && lat > -3.5 && lng > 120.0 && lng < 120.6) return "Luwu / Palopo";
+      return `${lat.toFixed(2)}, ${lng.toFixed(2)}`;
+    }
+
+    async function fetchRoadPath(a, b, modeInfo) {
+      const useRoad = document.getElementById("useRoadRouting").checked;
+      const segKm = haversineKm([a.lat, a.lng], [b.lat, b.lng]);
+      if (!useRoad || !modeInfo.road || segKm < 0.3 || segKm > 450) {
+        return createArcCurve([a.lat, a.lng], [b.lat, b.lng], !modeInfo.road && segKm > 100);
+      }
+      const key = `${a.lat.toFixed(4)},${a.lng.toFixed(4)}_${b.lat.toFixed(4)},${b.lng.toFixed(4)}`;
+      if (routeCache.has(key)) return routeCache.get(key);
+
+      try {
+        const profile = modeInfo.label === "Sepeda" ? "cycling" : (modeInfo.label === "Jalan Kaki" ? "foot" : "driving");
+        const url = `https://router.project-osrm.org/route/v1/${profile}/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3500);
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error("OSRM err");
+        const data = await res.json();
+        const coords = data?.routes?.[0]?.geometry?.coordinates;
+        if (coords && coords.length > 1) {
+          const step = Math.max(1, Math.floor(coords.length / 80));
+          const path = coords.filter((_, idx) => idx % step === 0 || idx === coords.length - 1).map(c => [c[1], c[0]]);
+          routeCache.set(key, path);
+          return path;
+        }
+      } catch {}
+      const fallback = createArcCurve([a.lat, a.lng], [b.lat, b.lng], false);
+      routeCache.set(key, fallback);
+      return fallback;
+    }
+
+    function createArcCurve(p1, p2, curved) {
+      const steps = curved ? 36 : 16;
+      const out = [];
+      const midLat = (p1[0] + p2[0]) / 2;
+      const midLng = (p1[1] + p2[1]) / 2;
+      const dLat = p2[0] - p1[0];
+      const dLng = p2[1] - p1[1];
+      const dist = Math.hypot(dLat, dLng);
+      const offset = curved ? Math.min(8, dist * 0.16) : 0;
+      const cLat = midLat - (dLng / (dist || 1)) * offset;
+      const cLng = midLng + (dLat / (dist || 1)) * offset;
+
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const lat = (1-t)*(1-t)*p1[0] + 2*(1-t)*t*cLat + t*t*p2[0];
+        const lng = (1-t)*(1-t)*p1[1] + 2*(1-t)*t*cLng + t*t*p2[1];
+        out.push([lat, lng]);
+      }
+      return out;
+    }
+
+    function loadTimelineJson(raw) {
+      const list = Array.isArray(raw) ? raw : (raw.semanticSegments || raw.timelineObjects || []);
+      const pts = [];
+      for (const item of list) {
+        const t = item.startTime || item.endTime || "";
+        if (item.activity) {
+          const actType = item.activity.topCandidate?.type || "";
+          const s = parseGeo(item.activity.start?.latLng || item.activity.start);
+          const e = parseGeo(item.activity.end?.latLng || item.activity.end);
+          if (s) pts.push({ lat: s[0], lng: s[1], time: t, mode: actType });
+          if (e) pts.push({ lat: e[0], lng: e[1], time: item.endTime || t, mode: actType });
+        } else if (item.visit && item.visit.topCandidate) {
+          const p = parseGeo(item.visit.topCandidate.placeLocation?.latLng || item.visit.topCandidate.placeLocation);
+          if (p) pts.push({ lat: p[0], lng: p[1], time: t, mode: "VISIT" });
+        } else if (Array.isArray(item.timelinePath)) {
+          for (const tp of item.timelinePath) {
+            const p = parseGeo(tp.point);
+            if (p) pts.push({ lat: p[0], lng: p[1], time: t, mode: "" });
+          }
+        }
+      }
+      pts.sort((a, b) => a.time.localeCompare(b.time));
+      const clean = [];
+      for (const p of pts) {
+        const prev = clean[clean.length - 1];
+        if (!prev || haversineKm([prev.lat, prev.lng], [p.lat, p.lng]) > 0.25) clean.push(p);
+      }
+      allPoints = clean;
+      routeCache.clear();
+      if (allPoints.length > 0) {
+        document.getElementById("startDate").value = allPoints[0].time.slice(0, 10);
+        document.getElementById("endDate").value = allPoints[allPoints.length - 1].time.slice(0, 10);
+        document.getElementById("fileInfo").innerText = `✓ ${allPoints.length} titik lokasi & moda dimuat`;
+        applyDateFilter();
+      } else setStatus("Koordinat tidak ditemukan di file JSON.");
+    }
+
+    function applyDateFilter() {
+      const s = document.getElementById("startDate").value, e = document.getElementById("endDate").value;
+      filteredPoints = allPoints.filter(p => { const d = p.time.slice(0, 10); return (!s || d >= s) && (!e || d <= e); });
+      if (!filteredPoints.length) return setStatus("Tidak ada titik pada tanggal ini.");
+      const coords = filteredPoints.map(p => [p.lat, p.lng]);
+      fullRouteLine.setLatLngs(coords);
+      activeGlowLine.setLatLngs([]);
+      activeTrailLine.setLatLngs([]);
+      movingMarker.setLatLng(coords[0]);
+      movingMarker.setIcon(createVehicleIcon("📍"));
+      map.fitBounds(L.latLngBounds(coords), { padding: [45, 45], animate: false });
+      updateOverlay(filteredPoints[0], 0, 0, modeMap["VISIT"]);
+      setStatus(`Siap memutar ${filteredPoints.length} titik perjalanan.`);
+    }
+    document.getElementById("startDate").onchange = applyDateFilter;
+    document.getElementById("endDate").onchange = applyDateFilter;
+    document.getElementById("jsonInput").onchange = (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { try { loadTimelineJson(JSON.parse(r.result)); } catch { setStatus("JSON tidak valid."); } };
+      r.readAsText(f);
+    };
+
+    function fmtDist(km) {
+      return document.getElementById("unitSelect").value === "mi"
+        ? Math.round(km * 0.621371).toLocaleString("en-US") + " mi"
+        : Math.round(km).toLocaleString("id-ID") + " km";
+    }
+    function fmtDate(iso) {
+      if (!iso) return "";
+      return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
+    function updateOverlay(pt, cumKm, pct, modeInfo) {
+      const dStr = fmtDist(cumKm);
+      document.getElementById("overlaySub").innerText = `${fmtDate(pt.time)} • ${dStr}`;
+      document.getElementById("overlayDist").innerText = dStr;
+      document.getElementById("overlayRegion").innerText = regionName(pt.lat, pt.lng);
+      document.getElementById("progressBar").style.width = Math.min(100, pct) + "%";
+      if (modeInfo) {
+        const chip = document.getElementById("modeChip");
+        chip.innerText = `${modeInfo.icon} ${modeInfo.label}`;
+        chip.style.background = modeInfo.color;
+      }
+    }
+    function setStatus(msg) { document.getElementById("statusText").innerText = msg; }
+
+    let rafId = null, isPlaying = false;
+    function stopAnimation() {
+      isPlaying = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      bgAudio.pause();
+      document.getElementById("playBtn").innerText = "▶ Putar Animasi";
+    }
+
+    function targetZoomForDistance(km) {
+      if (km < 3) return 13.5;
+      if (km < 15) return 11.5;
+      if (km < 60) return 9.6;
+      if (km < 250) return 8.0;
+      if (km < 1000) return 6.2;
+      if (km < 3500) return 4.6;
+      return 3.4;
+    }
+
+    let camLat = -2.5, camLng = 118, camZoom = 5;
+
+    async function startAnimation(onDone) {
+      if (filteredPoints.length < 2) {
+        allPoints = [
+          { lat: -2.5118, lng: 120.8110, time: "2026-06-01T08:00:00Z", mode: "CYCLING" },
+          { lat: -2.6116, lng: 121.1084, time: "2026-06-20T08:00:00Z", mode: "MOTORCYCLING" },
+          { lat: -3.0241, lng: 120.2115, time: "2026-06-28T08:00:00Z", mode: "IN_PASSENGER_VEHICLE" },
+          { lat: 24.4682, lng: 39.6037, time: "2026-07-24T08:00:00Z", mode: "FLYING" },
+          { lat: 22.3060, lng: 39.2535, time: "2026-07-29T08:00:00Z", mode: "IN_PASSENGER_VEHICLE" },
+          { lat: -5.1613, lng: 119.4766, time: "2026-08-16T08:00:00Z", mode: "FLYING" },
+          { lat: -6.1672, lng: 106.8786, time: "2026-08-19T08:00:00Z", mode: "IN_FERRY" },
+          { lat: -7.1996, lng: 112.7329, time: "2026-08-27T08:00:00Z", mode: "IN_TRAIN" },
+          { lat: -4.0655, lng: 121.6191, time: "2026-12-21T08:00:00Z", mode: "IN_FERRY" },
+          { lat: -3.2330, lng: 120.3454, time: "2026-12-26T08:00:00Z", mode: "IN_PASSENGER_VEHICLE" }
+        ];
+        applyDateFilter();
+      }
+
+      isPlaying = true;
+      document.getElementById("playBtn").innerText = "⏸ Jeda";
+      setStatus("Memuat gambar peta satelit & jalur jalan...");
+
+      // Pre-load area awal agar peta tidak kosong saat animasi dimulai
+      map.fitBounds(L.latLngBounds(filteredPoints.map(p => [p.lat, p.lng])), { padding: [45, 45], animate: false });
+      await new Promise(r => setTimeout(r, 1200));
+      if (!isPlaying) return;
+
+      const segments = [];
+      for (let i = 0; i < filteredPoints.length - 1; i++) {
+        const a = filteredPoints[i], b = filteredPoints[i + 1];
+        const segKm = haversineKm([a.lat, a.lng], [b.lat, b.lng]);
+        const modeInfo = getModeInfo(b.mode || a.mode, segKm);
+        const path = await fetchRoadPath(a, b, modeInfo);
+        if (!isPlaying) return;
+        segments.push({ a, b, segKm, modeInfo, path });
+      }
+
+      const allRoadCoords = [];
+      segments.forEach(s => s.path.forEach(c => allRoadCoords.push(c)));
+      fullRouteLine.setLatLngs(allRoadCoords);
+
+      if (selectedMusic.url) { bgAudio.currentTime = 0; bgAudio.play().catch(() => {}); }
+      setStatus("Memutar animasi smooth...");
+
+      const speed = parseFloat(document.getElementById("speedSelect").value) || 1;
+      const mode = document.getElementById("cameraMode").value;
+      const trailCoords = [[filteredPoints[0].lat, filteredPoints[0].lng]];
+
+      camLat = map.getCenter().lat;
+      camLng = map.getCenter().lng;
+      camZoom = map.getZoom();
+
+      let segIdx = 0, lastSegIdx = -1;
+      let segStart = performance.now();
+      let cumKmBefore = 0;
+
+      function animateFrame(now) {
+        if (!isPlaying) return;
+        const seg = segments[segIdx];
+        if (segIdx !== lastSegIdx) {
+          lastSegIdx = segIdx;
+          movingMarker.setIcon(createVehicleIcon(seg.modeInfo.icon, seg.modeInfo.label === "Pesawat"));
+          activeTrailLine.setStyle({ color: seg.modeInfo.color });
+          activeGlowLine.setStyle({ color: seg.modeInfo.color });
+        }
+
+        const baseMs = Math.min(3200, Math.max(900, 750 + Math.log10(seg.segKm + 1) * 700));
+        const duration = baseMs / speed;
+        const rawT = Math.min(1, (now - segStart) / duration);
+        const t = rawT * rawT * (3 - 2 * rawT);
+
+        const pArr = seg.path;
+        const fIdx = t * (pArr.length - 1);
+        const i0 = Math.floor(fIdx);
+        const i1 = Math.min(pArr.length - 1, i0 + 1);
+        const frac = fIdx - i0;
+        const lat = pArr[i0][0] + (pArr[i1][0] - pArr[i0][0]) * frac;
+        const lng = pArr[i0][1] + (pArr[i1][1] - pArr[i0][1]) * frac;
+
+        const curTrail = [...trailCoords];
+        for (let k = 0; k <= i0; k++) curTrail.push(pArr[k]);
+        curTrail.push([lat, lng]);
+
+        activeGlowLine.setLatLngs(curTrail);
+        activeTrailLine.setLatLngs(curTrail);
+        movingMarker.setLatLng([lat, lng]);
+
+        if (mode === "cinematic") {
+          const destZ = targetZoomForDistance(seg.segKm);
+          const apexDrop = seg.segKm > 80 ? Math.min(2.2, Math.log10(seg.segKm) * 0.6) : 0.35;
+          const targetZ = Math.max(3, Math.min(14.5, destZ - Math.sin(Math.PI * t) * apexDrop));
+          camLat += (lat - camLat) * 0.08;
+          camLng += (lng - camLng) * 0.08;
+          camZoom += (targetZ - camZoom) * 0.035;
+          map.setView([camLat, camLng], camZoom, { animate: false, noMoveStart: true });
+        } else if (mode === "closeup") {
+          const targetZ = seg.segKm > 500 ? 6.5 : 10.8;
+          camLat += (lat - camLat) * 0.09;
+          camLng += (lng - camLng) * 0.09;
+          camZoom += (targetZ - camZoom) * 0.04;
+          map.setView([camLat, camLng], camZoom, { animate: false, noMoveStart: true });
+        }
+
+        const pct = ((segIdx + rawT) / segments.length) * 100;
+        updateOverlay(seg.b, cumKmBefore + seg.segKm * t, pct, seg.modeInfo);
+
+        if (rawT < 1) {
+          rafId = requestAnimationFrame(animateFrame);
+        } else {
+          for (let k = 0; k < pArr.length; k++) trailCoords.push(pArr[k]);
+          cumKmBefore += seg.segKm;
+          segIdx++;
+          if (segIdx < segments.length) {
+            segStart = performance.now();
+            rafId = requestAnimationFrame(animateFrame);
+          } else {
+            stopAnimation();
+            map.flyToBounds(L.latLngBounds(allRoadCoords), { padding: [45, 45], duration: 1.5 });
+            setStatus("Animasi selesai!");
+            if (onDone) onDone();
+          }
+        }
+      }
+      rafId = requestAnimationFrame(animateFrame);
+    }
+
+    document.getElementById("playBtn").onclick = () => {
+      if (isPlaying) { stopAnimation(); setStatus("Animasi dijeda."); }
+      else startAnimation();
+    };
+    document.getElementById("resetBtn").onclick = () => { stopAnimation(); applyDateFilter(); };
+
+    document.getElementById("exportBtn").onclick = async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return setStatus("Browser HP tidak mendukung rekam tab langsung. Gunakan Screen Recording bawaan HP untuk hasil MP4 terbaik!");
+      }
+      try {
+        setStatus("Pilih tab browser ini untuk mulai merekam...");
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+
+        const mimeCandidates = [
+          'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
+          'video/mp4',
+          'video/webm;codecs=vp9',
+          'video/webm'
+        ];
+        const chosenMime = mimeCandidates.find(t => MediaRecorder.isTypeSupported(t)) || '';
+        const isMp4 = chosenMime.includes('mp4');
+        const ext = isMp4 ? 'mp4' : 'webm';
+
+        const chunks = [];
+        const rec = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+        rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        rec.onstop = () => {
+          const blob = new Blob(chunks, { type: isMp4 ? 'video/mp4' : 'video/webm' });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `Timeline-Journey-2026.${ext}`;
+          a.click();
+          stream.getTracks().forEach(t => t.stop());
+          setStatus(isMp4 ? "✓ Video MP4 berhasil diunduh!" : "✓ Browser hanya mendukung WebM, file .webm berhasil diunduh.");
+        };
+        rec.start();
+        setStatus(`Merekam animasi ke .${ext}...`);
+        startAnimation(() => setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 1800));
+      } catch { setStatus("Rekaman dibatalkan."); }
+    };
+  </script>
+</body>
+</html>
